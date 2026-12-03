@@ -1,3 +1,5 @@
+from datetime import datetime
+
 from neo4j import GraphDatabase
 
 def insert_triplets_to_neo4j(triplets, uri, user, password):
@@ -9,6 +11,7 @@ def insert_triplets_to_neo4j(triplets, uri, user, password):
             predicate = str(triplet['predicate']).strip()
             object_ = str(triplet['object']).strip()
             description = str(triplet.get('description', '')).strip()
+            date_added = triplet.get('date_added') or datetime.utcnow().isoformat()
 
             if not subject or not predicate or not object_:
                 continue
@@ -19,9 +22,9 @@ def insert_triplets_to_neo4j(triplets, uri, user, password):
             MERGE (s:Entity {name: $subject})
             MERGE (o:Entity {name: $object})
             MERGE (s)-[r:`%s`]->(o)
-            SET r.description = $description
+            SET r.description = $description, r.date_added = $date_added
             """ % predicate
 
-            session.run(query, subject=subject, object=object_, description=description)
+            session.run(query, subject=subject, object=object_, description=description, date_added=date_added)
     driver.close()
 
