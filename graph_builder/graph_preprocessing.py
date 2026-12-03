@@ -35,18 +35,20 @@ def normalize_triplets(triplets, threshold=0.75):
     for t in triplets:
         norm_subj = groups.get(t['subject'], t['subject'])
         norm_obj = groups.get(t['object'], t['object'])
-        normalized.append({
-            'subject': norm_subj,
-            'predicate': t['predicate'],
-            'object': norm_obj,
-            'description': t.get('description', '')
-        })
+        item = dict(t)
+        item['subject'] = norm_subj
+        item['object'] = norm_obj
+        item['description'] = t.get('description', '')
+        normalized.append(item)
     return normalized
 
 def triplet_to_text(tr):
     return f"{tr['subject']} {tr['predicate']} {tr['object']}"
 
-def filter_triplets(triplets, theme_query=None, theme_threshold=0.4):
+def filter_triplets(triplets, theme_query=None, theme_threshold=0.4, cluster=True):
+    if not triplets:
+        return pd.DataFrame(columns=["subject", "predicate", "object", "description"])
+
     texts = [triplet_to_text(t) for t in triplets]
     embeddings = embedding_model.encode(texts, convert_to_tensor=True)
 
@@ -62,8 +64,7 @@ def filter_triplets(triplets, theme_query=None, theme_threshold=0.4):
         embeddings = embeddings[keep_idx]
         triplets = [triplets[i] for i in keep_idx]
 
-    if len(triplets) < 2:
-        print("Недостаточно данных для кластеризации.")
+    if not cluster or len(triplets) <= 5:
         return pd.DataFrame(triplets)
 
     reducer = umap.UMAP(n_neighbors=5, min_dist=0.3, metric='cosine')
