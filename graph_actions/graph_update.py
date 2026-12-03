@@ -1,4 +1,4 @@
-from graph_builder.graph_preprocessing import normalize_triplets, filter_triplets, filter_triplets_by_component_size
+from graph_builder.graph_preprocessing import normalize_triplets, filter_triplets
 from graph_builder.neo4j_loader import insert_triplets_to_neo4j
 from graph_actions.buffer import load_buffered_triplets, clear_buffer
 from datetime import datetime
@@ -22,6 +22,10 @@ def find_similar_in_graph(triplet, uri, user, password, threshold=0.85):
         """
         records = session.run(cypher)
         all_triplets = [dict(record) for record in records]
+    driver.close()
+
+    if not all_triplets:
+        return []
 
     texts = [triplet_to_text(t) for t in all_triplets]
     embeddings = embedding_model.encode(texts, convert_to_tensor=True)
@@ -44,8 +48,8 @@ def update_graph_with_buffer(uri="bolt://localhost:7687", user="admin", password
     print(f"Загружено {len(buffer)} триплетов из буфера. Выполняется фильтрация и обновление")
 
     triplets = normalize_triplets(buffer, threshold=0.75)
-    triplets_df = filter_triplets(triplets, theme_query="информационная безопасность", theme_threshold=0.4)
-    triplets_filtered = filter_triplets_by_component_size(triplets_df.to_dict(orient="records"), min_nodes=8)
+    triplets_df = filter_triplets(triplets, theme_query="информационная безопасность", theme_threshold=0.4, cluster=False)
+    triplets_filtered = triplets_df.to_dict(orient="records")
 
     driver = GraphDatabase.driver(uri, auth=(user, password))
     with driver.session() as session:
@@ -59,6 +63,8 @@ def update_graph_with_buffer(uri="bolt://localhost:7687", user="admin", password
                         MATCH (s:Entity {name: $subject})-[r:`""" + old_triplet["predicate"] + """`]->(o:Entity {name: $object})
                         DELETE r
                     """, subject=old_triplet["subject"], object=old_triplet["object"])
+
+    driver.close()
 
     insert_triplets_to_neo4j(triplets_filtered, uri=uri, user=user, password=password)
     clear_buffer()
